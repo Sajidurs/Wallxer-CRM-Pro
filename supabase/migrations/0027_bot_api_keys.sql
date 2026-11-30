@@ -37,10 +37,24 @@ create table public.bot_api_keys (
   constraint bot_api_keys_name_length check (char_length(btrim(name)) between 1 and 80),
   constraint bot_api_keys_prefix_shape check (key_prefix ~ '^wxm_[A-Za-z0-9_-]{4,12}$'),
   constraint bot_api_keys_hash_shape check (secret_hash ~ '^[0-9a-f]{64}$'),
+  -- Allowed values, at least one, no duplicates, no nulls.
+  --
+  -- A CHECK cannot contain a subquery, so uniqueness is the array length
+  -- equalling how many of the three allowed scopes are present. A repeated
+  -- scope makes the length larger than that count. A null element makes `<@`
+  -- unknown, and a CHECK would treat that as success, so coalesce turns it
+  -- into a rejection.
   constraint bot_api_keys_scopes_known check (
-    cardinality(scopes) >= 1
-    and scopes <@ array['read', 'write', 'finance']::text[]
-    and cardinality(scopes) = cardinality(array(select distinct unnest(scopes)))
+    coalesce(
+      cardinality(scopes) between 1 and 3
+      and scopes <@ array['read', 'write', 'finance']::text[]
+      and cardinality(scopes) = (
+        (scopes @> array['read']::text[])::int
+        + (scopes @> array['write']::text[])::int
+        + (scopes @> array['finance']::text[])::int
+      ),
+      false
+    )
   )
 );
 
