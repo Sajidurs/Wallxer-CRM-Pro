@@ -167,6 +167,17 @@ can be commented on, and one search box finds anything.
 
 ## Unreleased
 
+### 2026-11-30 — MCP key migration can be applied
+
+**Fixed**
+
+- `0027_bot_api_keys.sql` no longer puts a subquery in a CHECK constraint.
+  Postgres rejects that (`0A000`). Scope rules are unchanged: only read, write,
+  and finance, at least one, no duplicates, no nulls. The file is still
+  version 0027 because it never landed in `schema_migrations`.
+
+**Migration:** `supabase/migrations/0027_bot_api_keys.sql` — **not applied**.
+
 ### 2026-11-28 — MCP for assistants
 
 **Added**
