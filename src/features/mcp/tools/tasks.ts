@@ -13,6 +13,19 @@ import {
   type TaskValues,
 } from "@/features/tasks/schema";
 
+import {
+  blockerSchema,
+  clearBlockerSchema,
+  clientUpdateSchema,
+} from "@/features/tasks/tracking/schema";
+import {
+  applyShareAction,
+  getShareState,
+  insertBlocker,
+  insertClientUpdate,
+  markBlockerCleared,
+} from "@/features/tasks/tracking/service";
+
 import { limitField, pageField } from "../paging";
 import { assertFound, assertOk, likePattern, pageWindow, parseWith, registerTool } from "../register-tool";
 
@@ -39,6 +52,15 @@ const moveTaskSchema = z.object({
     .finite()
     .optional()
     .describe("Omit to keep the current order and only change status"),
+});
+
+const taskShareSchema = z.object({
+  taskId: z.uuid(),
+  action: z
+    .enum(["enable", "disable", "regenerate"])
+    .describe(
+      "enable turns the public link on (same URL as before if it existed), disable turns it off, regenerate issues a new URL and kills the old one",
+    ),
 });
 
 export function registerTaskTools(server: McpServer) {
@@ -318,6 +340,84 @@ export function registerTaskTools(server: McpServer) {
       assertOk(error);
       assertFound(data, "checklist item");
       return data;
+    },
+  );
+
+  registerTool(
+    server,
+    "get_task_share_link",
+    "Whether a task's public tracking link is on, and its URL. The URL is a bearer link: anyone holding it can view the task's client-safe progress without logging in. Treat it as sensitive.",
+    z.object({ taskId: z.uuid() }),
+    { kind: "read" },
+    "task",
+    async (ctx, input) => {
+      const state = await getShareState(ctx.db, input.taskId);
+      return { id: input.taskId, enabled: state.enabled, url: state.url, rotated_at: state.rotatedAt };
+    },
+  );
+
+  registerTool(
+    server,
+    "set_task_share_link",
+    "Turn a task's public tracking link on or off, or regenerate it. Returns the URL while it is on. The public page shows only title, status, due date, checklist, client updates, and open blockers.",
+    taskShareSchema,
+    { kind: "write", resource: "task", action: "update" },
+    "task",
+    async (ctx, input) => {
+      const parsed = parseWith(taskShareSchema, input);
+      const result = await applyShareAction(ctx.db, ctx.profile, parsed.taskId, parsed.action);
+      if (!result.ok) throw new Error(result.error);
+      return {
+        id: parsed.taskId,
+        enabled: result.state.enabled,
+        url: result.state.url,
+        rotated_at: result.state.rotatedAt,
+      };
+    },
+  );
+
+  registerTool(
+    server,
+    "add_task_client_update",
+    "Post an update that the client sees on the task's public tracking page. Write it for the client; never include internal notes, credentials, or finance details.",
+    clientUpdateSchema,
+    { kind: "write", resource: "task", action: "update" },
+    "task",
+    async (ctx, input) => {
+      const values = parseWith(clientUpdateSchema, input);
+      const result = await insertClientUpdate(ctx.db, ctx.profile, values.taskId, values.body);
+      if (!result.ok) throw new Error(result.error);
+      return { id: result.id, task_id: values.taskId };
+    },
+  );
+
+  registerTool(
+    server,
+    "add_task_blocker",
+    "Flag a blocker on a task. The text is shown to the client on the public tracking page until cleared. Keep it client-safe.",
+    blockerSchema,
+    { kind: "write", resource: "task", action: "update" },
+    "task",
+    async (ctx, input) => {
+      const values = parseWith(blockerSchema, input);
+      const result = await insertBlocker(ctx.db, ctx.profile, values.taskId, values.body);
+      if (!result.ok) throw new Error(result.error);
+      return { id: result.id, task_id: values.taskId };
+    },
+  );
+
+  registerTool(
+    server,
+    "clear_task_blocker",
+    "Clear an open blocker by its id (returned by add_task_blocker). It disappears from the public page.",
+    clearBlockerSchema,
+    { kind: "write", resource: "task", action: "update" },
+    "task_blocker",
+    async (ctx, input) => {
+      const values = parseWith(clearBlockerSchema, input);
+      const result = await markBlockerCleared(ctx.db, ctx.profile, values.id);
+      if (!result.ok) throw new Error(result.error);
+      return { id: values.id, task_id: result.taskId };
     },
   );
 }

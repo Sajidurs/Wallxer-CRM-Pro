@@ -92,6 +92,13 @@ sets won, lost, or open from that stage. Pass `stageId`, or `outcome` of
 `search_tasks`, `get_task`, `create_task`, `update_task`, `move_task`,
 `add_checklist_item`, `set_checklist_item_done`
 
+Public tracking (see `docs/task-tracking.md`; needs migration 0028):
+`get_task_share_link`, `set_task_share_link` (`enable`, `disable`, or
+`regenerate`), `add_task_client_update`, `add_task_blocker`,
+`clear_task_blocker`. The share URL is a bearer link, and anything written by
+the update and blocker tools is shown to the client. The write tools need the
+`write` scope.
+
 Changing an assignee needs a manager. Links added later go through
 `add_resource_link`.
 

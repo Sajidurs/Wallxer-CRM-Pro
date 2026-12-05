@@ -106,6 +106,7 @@ Update this file at the end of every work session, before you stop.
 | `0025_renewals.sql`    | Yes, 2026-09-28                   |
 | `0026_proposals.sql`   | In the repo before this change. Not re-checked here. |
 | `0027_bot_api_keys.sql`| **No. File only. Do not apply until reviewed.** |
+| `0028_task_public_tracking.sql`| **No. File only. Do not apply until reviewed.** |
 | `seed.sql`             | Yes, 2026-09-24                   |
 
 ### Environment variables in use
@@ -166,6 +167,39 @@ can be commented on, and one search box finds anything.
 ---
 
 ## Unreleased
+
+### 2026-12-05 — Public task tracking links
+
+**Added**
+
+- Staff can turn on a share link for any task from the task page (**Client
+  tracking** card): copy it, turn it off, or regenerate it. Regenerating
+  invalidates the old URL; turning off and on again restores the same one.
+- `/t/<token>` is a public, login-free, `noindex` page showing the task's title,
+  stage, due date, progress and checklist, client updates, and open blockers.
+  It polls `/api/public/tasks/<token>` every 5 seconds while the tab is visible,
+  so staff changes show up without a refresh.
+- Staff can post client-visible updates and flag/clear blockers on the same card.
+- MCP tools: `get_task_share_link`, `set_task_share_link`,
+  `add_task_client_update`, `add_task_blocker`, `clear_task_blocker`.
+
+**Security**
+
+- Tokens are 32 bytes from the Node CSPRNG (256 bits), base64url. The database
+  rejects shorter ones.
+- The public read is one security-definer function, `public_task_by_token`,
+  granted to `anon`. It names every field it returns; description, assignees,
+  links, credentials, finance, and other tasks are not reachable. Unknown,
+  disabled, and deleted all return the same 404. No anon policy or grant was
+  added to any existing table.
+- Polling was chosen over Supabase realtime because realtime would need anon
+  read access to the tables this page must not expose.
+- `proxy.ts` skips the session client for `/t` and `/api/public`, and sets
+  `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, and no-store.
+
+**Files touched:** supabase/migrations/0028_task_public_tracking.sql, src/features/tasks/tracking/*, src/app/t/[token]/page.tsx, src/app/api/public/tasks/[token]/route.ts, src/lib/supabase/public.ts, src/proxy.ts, src/features/mcp/tools/tasks.ts, src/app/(app)/tasks/[id]/page.tsx, src/types/database.types.ts (hand-edited; regenerate after applying), docs/mcp.md, docs/task-tracking.md
+**Migration:** `supabase/migrations/0028_task_public_tracking.sql` — **not applied**. The task page queries the new tables, so apply it before deploying this code.
+**Notes:** Share tokens are stored in plain text so staff can copy the link later; only people who can edit the task can read them (RLS). Blocker and update text is client-visible by design.
 
 ### 2026-11-30 — MCP key migration can be applied
 
