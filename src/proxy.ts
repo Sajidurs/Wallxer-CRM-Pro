@@ -22,11 +22,15 @@ import { publicEnv } from "@/lib/env";
  * session — a health check that requires signing in cannot answer "is the app
  * up" when the answer is no.
  *
+ * `/t/<token>` and `/api/public/*` are the public task tracker: the unguessable
+ * token in the URL is the credential (docs/task-tracking.md), and there is no
+ * session to refresh.
+ *
  * `/api/mcp` authenticates with a bot API key, not a browser session. Sending
  * it to /login would make the endpoint unusable, and the route rejects a
  * missing or revoked key itself.
  */
-const PUBLIC_PATHS = ["/login", "/set-password", "/auth", "/api/health", "/api/mcp"];
+const PUBLIC_PATHS = ["/login", "/set-password", "/auth", "/api/health", "/api/mcp", "/t", "/api/public"];
 
 /**
  * Auth redirects and every page this proxy forwards are session-dependent.
@@ -47,7 +51,24 @@ function isPublic(pathname: string) {
   );
 }
 
+function isPublicTracker(pathname: string) {
+  return (
+    pathname === "/t" ||
+    pathname.startsWith("/t/") ||
+    pathname.startsWith("/api/public/")
+  );
+}
+
 export async function proxy(request: NextRequest) {
+  // Public task tracker: no cookie client, no auth round trip. The token is a
+  // capability, so keep it out of caches, crawlers, and Referer headers.
+  if (isPublicTracker(request.nextUrl.pathname)) {
+    const response = privateNoStore(NextResponse.next({ request }));
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    return response;
+  }
+
   // Bot calls carry `Authorization: Bearer wxm_...`, which is not a Supabase
   // session. Skip the cookie client entirely so that header is never treated
   // as a user JWT, and so a health-style probe of the MCP route does not pay

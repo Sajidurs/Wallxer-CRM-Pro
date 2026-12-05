@@ -24,6 +24,8 @@ import { LINK_KIND_LABELS, type LinkKind } from "@/features/shared/resource-link
 import { TaskActions } from "@/features/tasks/components/task-actions";
 import { TaskChecklist } from "@/features/tasks/components/task-checklist";
 import { getTask, listChecklistItems } from "@/features/tasks/queries";
+import { TaskTrackingCard } from "@/features/tasks/tracking/components/task-tracking-card";
+import { getTrackingState } from "@/features/tasks/tracking/queries";
 import {
   formatEstimate,
   TASK_PRIORITY_LABELS,
@@ -58,12 +60,13 @@ export default async function TaskDetailPage(props: PageProps<"/tasks/[id]">) {
   const task = await getTask(id);
   if (!task) notFound();
 
-  const [people, links, project, contact, checklist] = await Promise.all([
+  const [people, links, project, contact, checklist, tracking] = await Promise.all([
     listAssignableUsers(),
     listResourceLinks("task", task.id),
     task.project_id ? getProject(task.project_id) : Promise.resolve(null),
     task.contact_id ? getContact(task.contact_id) : Promise.resolve(null),
     listChecklistItems(task.id),
+    getTrackingState(task.id),
   ]);
 
   const avatars = await signAvatars(people.map((p) => p.avatarPath));
@@ -144,6 +147,8 @@ export default async function TaskDetailPage(props: PageProps<"/tasks/[id]">) {
               />
             </CardContent>
           </Card>
+
+          <TaskTrackingCard taskId={task.id} state={tracking} canEdit={mayEdit} />
 
           <Card>
             <CardHeader>
